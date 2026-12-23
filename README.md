@@ -1,0 +1,16 @@
+# Lead sheet generator
+
+A single-page notation editor. Open `index.html` in a browser; there is nothing to install or build, and it works offline.
+
+1. Fill in the title, key, time signature and tempo.
+2. **Notes** and **Rests**: pick a length, then click the staff (or use the piano keys, or type A to G). Click a notehead to select it, then move, tie or delete it.
+3. **Chords**: click a beat and type `F#m7b5`, `C/E` and so on. Space moves to the next beat.
+4. **Words**: click a note and type. Space moves to the next note; a hyphen splits a word.
+5. **Bars**: insert, remove, repeats, endings and section names. Each page has buttons to add or remove bars.
+6. **Generate lead sheet** engraves the result, ready for PDF or print.
+
+Work is kept in the browser automatically. **Save** and **Open** use a `.json` file.
+
+## Credits
+
+Music glyphs come from Bravura (Steinberg). Text is set in STIX Two Text and Figtree. All three are under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL) and are embedded in `index.html`.
