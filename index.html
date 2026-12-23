@@ -430,8 +430,8 @@ function render(){
   doc.innerHTML=html+'<div class="row"><button data-act="addpage">Add page</button></div>';
   options();$('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length}
 const TOOLS=[['note','Notes'],['rest','Rests'],['chord','Chords'],['word','Words'],['bar','Bars']];
-const HELP={note:'Click the staff to place a note, or a notehead to select it. Keys: A to G, 1 to 5 for length, arrows to move, Delete to remove.',
-  rest:'Click the staff to place a rest of the chosen length. Pale rests only fill unused beats.',
+const HELP={note:'Click to add a note, and drag up or down before letting go to change its pitch. Drag any note to move it. Right-click a note to remove it. Keys: A to G, 1 to 5 for length, arrows, Delete.',
+  rest:'Click the staff to place a rest of the chosen length. Right-click one to remove it. Pale rests only fill unused beats.',
   chord:'Click above or on the staff, type a chord such as F#m7b5 or C/E, then press Space for the next beat. Enter finishes.',
   word:'Click a note and type. Space goes to the next note, and a hyphen splits a word across notes. You can paste a whole line.',
   bar:'Click a bar to select it, then change it here.'};
@@ -479,13 +479,14 @@ function enterAtCaret(p,a){
   enter(caret.b,caret.t,p,a??acc??(p===null?0:impliedAlt(caret.b,caret.t,p)));
   document.querySelector(`[data-l="${lines.findIndex(l=>l.bars.some(b=>b.i===caret.b))}"]`)?.scrollIntoView({block:'nearest'})}
 const spellKey=m=>{for(let p=LOW-1;p<=HIGH+1;p++)if(midi(p,keyAlt(p))===m)return[p,keyAlt(p)];for(const a of[0,score.key<0?-1:1])for(let p=LOW;p<=HIGH;p++)if(midi(p,a)===m)return[p,a]};
-function removeSel(){if(!sel)return;const i=selBar();if(i<0)return;const s=sel;sel=null;caret={b:i,t:s.tg?s.g:s.t};change(()=>{const b=flat()[i];b.notes=b.notes.filter(n=>n!==s)})}
+function removeSel(){if(!sel)return;const i=selBar();if(i<0)return;const s=sel;sel=null;caret={b:i,t:s.tg?s.g:s.t};change(()=>{const bars=flat(),b=bars[i],all=bars.flatMap((x,j)=>x.notes.map(n=>[j,n])),q=all[all.findIndex(x=>x[1]===s)-1];if(q&&q[1].tie&&follower(bars,q[0],q[1])===s)q[1].tie=0;b.notes=b.notes.filter(n=>n!==s)})}
 /* A tied note is one sound, so a new pitch applies to the whole tied chain. */
-function repitch(p,a){const bars=flat(),chain=[sel];let i=selBar(),n=sel;
+function tieChain(){const bars=flat(),chain=[sel];let i=selBar(),n=sel;
   while(n.tie){const f=follower(bars,i,n);if(!samePitch(n,f))break;if(!bars[i].notes.includes(f))i++;chain.push(n=f)}
   const all=bars.flatMap((b,i)=>b.notes.map(n=>[i,n]));
   for(let k=all.findIndex(x=>x[1]===sel);k>0;k--){const [j,q]=all[k-1];if(!q.tie||follower(bars,j,q)!==all[k][1]||!samePitch(q,all[k][1]))break;chain.push(q)}
-  for(const c of chain){c.p=p;c.a=a}}
+  return chain}
+const repitch=(p,a,chain=tieChain())=>{for(const c of chain){c.p=p;c.a=a}};
 function moveSel(d){if(!sel||sel.p===null)return;const p=sel.p+d;if(p<LOW||p>HIGH)return;change(()=>{const i=selBar();repitch(p,impliedAlt(i,sel.t,p))});ping(sel)}
 function step(d){const all=flat().flatMap(b=>b.notes.filter(n=>n.p!==null)),i=all.indexOf(sel);const n=all[i<0?(d>0?0:all.length-1):i+d];if(n){sel=n;caret={b:selBar(),t:n.t};render()}}
 function toggleTie(){if(!sel||sel.p===null)return;const n=follower(flat(),selBar(),sel);if(!sel.tie&&!samePitch(sel,n)){toast('A tie needs the same note straight after this one.');return}change(()=>{sel.tie=sel.tie?0:1})}
@@ -502,10 +503,41 @@ function snap(q){
   if(trip){const slot=dur*2/3;return Math.max(0,Math.min(Math.floor(len/(dur*2))*3-1,Math.round(q.t/slot)))*slot}
   const g=Math.min(dur,24),c=[];for(let t=0;t<len;t+=g)c.push(t);
   return near([...c,...events(bar).filter(e=>!e.tg&&e.t%6===0).map(e=>e.t)])}
-const hitNote=q=>{for(const [e,p] of q.s.pos)if(e.p!==null&&Math.abs(p.x-q.x)<q.s.sp*.9&&Math.abs(p.y-q.y)<q.s.sp*.45)return e};
+const hitNote=(q,rx=.9,ry=.45)=>{let best,d=1e9;for(const [e,p] of q.s.pos){const dx=Math.abs(p.x-q.x),dy=Math.abs(p.y-q.y);if(dx<q.s.sp*rx&&dy<q.s.sp*ry&&dx+dy<d){d=dx+dy;best=e}}return best};
+/* Press to add or pick up a note, drag to change its pitch, release to drop it.
+   The pitch follows the distance dragged, so it holds steady if the page redraws around it. */
+let drag=null,handled=false,touch=false;
+function press(ev){
+  handled=false;touch=ev.pointerType==='touch';
+  if(drag||tool!=='note'||ev.button!==0||ev.target.closest('button,input'))return;
+  const q=spot(ev);if(!q)return;
+  if(ev.ctrlKey){handled=true;return}
+  const hit=touch?hitNote(q,1.6,1.3):hitNote(q);
+  if(touch&&!hit)return; /* a finger on empty staff may be scrolling; a tap still adds a note */
+  handled=true;curBar=q.b.i;const chosen=acc,unit=q.s.sp*q.el.clientWidth/q.s.W/2;
+  if(hit){sel=hit;caret={b:selBar(),t:hit.t};ping(hit);render()}
+  else{const t=snap(q),old=sel;enter(q.b.i,t,q.p,acc??impliedAlt(q.b.i,t,q.p));if(!sel||sel===old)return}
+  drag={id:ev.pointerId,y:ev.clientY,unit,raw:hit?hit.p:38-q.y*2/q.s.sp,p:sel.p,a:sel.a,chosen:hit?null:chosen,chain:tieChain(),bar:selBar(),before:hit?JSON.stringify(score):null};
+  document.body.style.cursor='grabbing';
+  try{$('doc').setPointerCapture(ev.pointerId)}catch{}}
+function dragTo(ev){
+  if(!drag||ev.pointerId!==drag.id)return;
+  const p=Math.max(LOW,Math.min(HIGH,Math.round(drag.raw-(ev.clientY-drag.y)/drag.unit)));if(p===sel.p)return;
+  if(drag.before){undoS.push(drag.before);if(undoS.length>200)undoS.shift();redoS=[];drag.before=null}
+  repitch(p,p===drag.p?drag.a:drag.chosen??impliedAlt(drag.bar,sel.t,p),drag.chain);ping(sel);render()}
+function drop(ev){if(!drag||ev.pointerId!==drag.id)return;drag=null;document.body.style.cursor='';store()}
+$('doc').addEventListener('pointerdown',press);document.addEventListener('pointermove',dragTo);
+document.addEventListener('pointerup',drop);document.addEventListener('pointercancel',drop);
+$('doc').addEventListener('touchstart',ev=>{if(tool!=='note'||ev.touches.length>1)return;const f=ev.touches[0],q=spot({target:ev.target,clientX:f.clientX,clientY:f.clientY});if(drag||(q&&hitNote(q,1.6,1.3)))ev.preventDefault()},{passive:false});
+/* Right-click removes a note, or a rest that was placed on purpose. */
+$('doc').addEventListener('contextmenu',ev=>{
+  if(ev.target.closest('input'))return;const q=spot(ev);if(!q&&!drag)return;ev.preventDefault();if(drag||touch)return;
+  if(field&&!field.commit())field.cancel();
+  const n=hitNote(q,1.2,1.2)||flat()[q.b.i].notes.find(n=>n.p===null&&Math.abs(q.b.x0+n.t*q.b.k-q.x)<q.s.sp*1.2&&q.y>0&&q.y<4*q.s.sp);
+  if(n){sel=n;removeSel()}});
 function ghost(ev){
-  document.querySelectorAll('.ghost').forEach(g=>g.innerHTML='');if(ev.pointerType==='touch'||field)return;
-  const q=spot(ev);if(!q)return;const {s,b}=q,sp=s.sp;let h='';
+  document.querySelectorAll('.ghost').forEach(g=>g.innerHTML='');if(ev.pointerType==='touch'||field||drag)return;
+  const q=spot(ev);if(!q)return;q.el.style.cursor=tool==='note'&&hitNote(q)?'grab':'';const {s,b}=q,sp=s.sp;let h='';
   if(tool==='note'||tool==='rest'){if(tool==='note'&&hitNote(q))return;const cx=b.x0+snap(q)*b.k;
     if(tool==='rest'){const k={96:'r1',48:'r2',24:'r4',12:'r8',6:'r16'}[dur];h=glyph(k,cx-gw(k,sp)/2,(dur===96?1:2)*sp,sp)}
     else{const k=dur===96?'whole':dur===48?'half':'black',y=(38-q.p)*sp/2,w=gw(k,sp)/2;h=glyph(k,cx-w,y,sp);
@@ -519,6 +551,7 @@ const wordNotes=()=>{const bars=flat();return bars.flatMap((b,i)=>b.notes.filter
 function nearWord(q){const ok=new Set(wordNotes());let best,d=1e9;for(const [e,p] of q.s.pos)if(ok.has(e)&&Math.abs(p.x-q.x)<d){d=Math.abs(p.x-q.x);best=e}return best}
 $('doc').addEventListener('pointermove',ghost);$('doc').addEventListener('pointerleave',ghost);
 $('doc').addEventListener('click',ev=>{
+  if(handled){handled=false;return}
   if(ev.target.closest('button,input'))return;
   if(field)field.commit();
   const q=spot(ev);if(!q)return;curBar=q.b.i;
@@ -587,7 +620,7 @@ $('undo').onclick=()=>travel(undoS,redoS);$('redo').onclick=()=>travel(redoS,und
 $('new').onclick=()=>{load(blank());toast('Blank sheet ready. Undo brings the last one back.')};
 $('open').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{load(clean(JSON.parse(await f.text())));toast('Opened '+f.name)}catch{toast('That file is not a lead sheet saved from here.')}};
 document.addEventListener('keydown',e=>{
-  if($('edit').hidden||e.target.closest('input,select'))return;const k=e.key.toLowerCase();
+  if($('edit').hidden||drag||e.target.closest('input,select'))return;const k=e.key.toLowerCase();
   if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='y')){e.preventDefault();k==='y'||e.shiftKey?travel(redoS,undoS):travel(undoS,redoS);return}
   if(e.ctrlKey||e.metaKey||e.altKey||(tool!=='note'&&tool!=='rest'))return;
   if(/^[a-g]$/.test(k)&&tool==='note'){const l=LET.indexOf(k.toUpperCase()),ref=sel?.p??34;let p=l+28;for(let q=l;q<=HIGH;q+=7)if(q>=LOW&&Math.abs(q-ref)<Math.abs(p-ref))p=q;enterAtCaret(p)}

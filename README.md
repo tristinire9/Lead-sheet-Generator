@@ -3,7 +3,7 @@
 A single-page notation editor. Open `index.html` in a browser; there is nothing to install or build, and it works offline.
 
 1. Fill in the title, key, time signature and tempo.
-2. **Notes** and **Rests**: pick a length, then click the staff (or use the piano keys, or type A to G). Click a notehead to select it, then move, tie or delete it.
+2. **Notes** and **Rests**: pick a length, then click the staff (or use the piano keys, or type A to G). Keep the button down and drag up or down to set the pitch, or drag any existing note. Right-click a note to remove it. Click a notehead to select it, then tie or change it. On a touch screen, tap to add a note, then drag it.
 3. **Chords**: click a beat and type `F#m7b5`, `C/E` and so on. Space moves to the next beat.
 4. **Words**: click a note and type. Space moves to the next note; a hyphen splits a word.
 5. **Bars**: insert, remove, repeats, endings and section names. Each page has buttons to add or remove bars.
