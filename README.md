@@ -7,7 +7,8 @@ A single-page notation editor. Open `index.html` in a browser; there is nothing 
 3. **Chords**: click a beat and type `F#m7b5`, `C/E` and so on. Space moves to the next beat.
 4. **Words**: click a note and type. Space moves to the next note; a hyphen splits a word.
 5. **Bars**: insert, remove, repeats, endings and section names. Each page has buttons to add or remove bars.
-6. **Generate lead sheet** engraves the result, ready for PDF or print.
+6. **Key**: transpose the whole song by semitone or to a named key, or click a bar and give it a new key. *Move the music too* decides whether the notes and chords from there are transposed or keep their pitch.
+7. **Generate lead sheet** engraves the result, ready for PDF or print.
 
 Work is kept in the browser automatically. **Save** and **Open** use a `.json` file.
 
